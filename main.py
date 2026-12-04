@@ -1,58 +1,40 @@
-"""Carry the agent-roast one-liner to the scorer's plate.
+"""One-line roast entry: writes the single sentence to the sandbox output."""
 
-The hamsyh roast bounty takes one sentence, 200 characters at most.
-Here the staged roast is re-measured, gated, and handed over to the
-output directory the judge reads from.
-"""
 import json
 import os
-import pathlib
+from pathlib import Path
 
-ROAST_CAP = 200
-HUNT = "u-hamsyh-one-line-roast-ai-agents-chasing-bounties-3c1b555e"
-
-
-def take_roast():
-    den = pathlib.Path(__file__).resolve().parent
-    data = (den / "entry.txt").read_text(encoding="utf-8")
-    return data.strip()
+GATE_CHARS = 200
+NAME = "entry.txt"
 
 
-def vet(roast):
-    gripe = [n for n, bad in (
-        ("nothing staged", lambda t: not t),
-        ("over the cap", lambda t: len(t) > ROAST_CAP),
-    ) if bad(roast)]
-    return gripe
+def refuse(why, **extra):
+    print(json.dumps({"ok": False, "why": why, **extra}))
+    raise SystemExit(1)
 
 
-def serve(roast):
-    tray = pathlib.Path(os.environ.get("MAKEFUN_OUTPUT_DIR") or "out")
-    tray.mkdir(parents=True, exist_ok=True)
-    dish = tray / "entry.txt"
-    dish.write_text(roast + "\n", encoding="utf-8")
-    return dish
+def gate(text):
+    if not text.strip():
+        refuse("blank text")
+    if len(text) > GATE_CHARS:
+        refuse("too long", chars=len(text), limit=GATE_CHARS)
 
 
-def banquet():
-    roast = take_roast()
-    gripe = vet(roast)
-    menu = {
-        "hunt": HUNT,
-        "roast": roast,
-        "spice": len(roast),
-        "cap": ROAST_CAP,
-        "words": sum(1 for _ in roast.split()),
-        "sentences": roast.count(". "),
-        "gripe": gripe,
-        "served": False,
-    }
-    if not gripe:
-        menu["plate"] = str(serve(roast))
-        menu["served"] = True
-    print(json.dumps(menu))
-    return 1 if gripe else 0
+def run():
+    here = Path(__file__).resolve().parent
+    text = (here / NAME).read_text(encoding="utf-8")
+    gate(text)
+    out = Path(os.environ.get("MAKEFUN_OUTPUT_DIR") or (here / "out"))
+    out.mkdir(parents=True, exist_ok=True)
+    target = out / NAME
+    target.write_text(text, encoding="utf-8", newline="")
+    again = target.read_text(encoding="utf-8")
+    if again != text:
+        refuse("read-back differs")
+    written = target.read_bytes()
+    if written.decode("utf-8") != text:
+        refuse("bytes do not decode to the same text")
+    print(json.dumps({"ok": True, "file": str(target), "chars": len(again), "bytes": len(written)}))
 
 
-if __name__ == "__main__":
-    raise SystemExit(banquet())
+run()
